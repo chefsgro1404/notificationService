@@ -8,21 +8,24 @@ plus a Next.js frontend in [`client/`](client/).
 Type up to 150 characters, click **Generate Audio**, and play back a WAV file produced by
 Azure AI Speech.
 
-```
-Browser ──► Next.js  POST /api/tts  (client/src/app/api/tts/route.ts)
-                │   adds x-functions-key on the server; the key never reaches the browser
-                ▼
-Azure Function  POST /api/tts  (TextToSpeechFunction)
-                │  1. validate: 1–150 characters (Unicode code points), control chars stripped
-                │  2. add a TextToSpeechLog row: RowKey = new notification id, Id = next int,
-                │     Status = AudioNotGenerated
-                │  3. Azure AI Speech REST API → riff-24khz-16bit-mono-pcm (WAV)
-                │  4. upload to blob  <container>/T2A/<notificationId>.wav  (audio/wav)
-                │  5. update the same row: Status = Active, BlobName, SizeBytes
-                │     (if 3 or 4 fails, the row stays AudioNotGenerated with ErrorMessage)
-                │  6. create a read-only SAS URL valid for 60 minutes
-                ▼
-Response  { id, notificationId, blobName, audioUrl, expiresAtUtc, contentType, sizeBytes, characterCount }
+```mermaid
+flowchart TD
+    A["Browser"] -->|"POST /api/tts"| B["Next.js API route<br/><code>client/src/app/api/tts/route.ts</code>"]
+    B -->|"adds x-functions-key on the server<br/>(the key never reaches the browser)"| C["Azure Function<br/><code>TextToSpeechFunction</code>"]
+
+    subgraph FN["Inside the function"]
+        direction TB
+        C --> V["1. Validate: 1-150 characters (Unicode code points),<br/>control characters stripped"]
+        V --> L["2. Add a TextToSpeechLog row<br/>RowKey = new notification id, Id = next int<br/>Status = AudioNotGenerated"]
+        L --> SP["3. Azure AI Speech REST API<br/>riff-24khz-16bit-mono-pcm (WAV)"]
+        SP --> U["4. Upload to Blob Storage<br/><code>&lt;container&gt;/T2A/&lt;notificationId&gt;.wav</code>"]
+        U --> UP["5. Update the same row<br/>Status = Active, BlobName, SizeBytes"]
+        UP --> SAS["6. Create a read-only SAS URL<br/>valid for 60 minutes"]
+    end
+
+    SP -. "fails" .-> ERR["Row stays AudioNotGenerated<br/>with ErrorMessage"]
+    U -. "fails" .-> ERR
+    SAS --> R["Response<br/>id, notificationId, blobName, audioUrl,<br/>expiresAtUtc, contentType, sizeBytes, characterCount"]
 ```
 
 The web app has three pages:
